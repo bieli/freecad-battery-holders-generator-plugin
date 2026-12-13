@@ -36,8 +36,9 @@ values are also in the property editor, where they accept expressions.
 | Cell clearance | 0.2 mm | Gap on **each side** of the cell, so 0.2 mm makes an 18.4 mm hole for an 18650 |
 | BMS channels | on | Wire channels in the gaps between cells |
 | BMS channel diameter | 4 mm | |
-| Height | cell length | Follows the cell type until you change it |
-| Floor thickness | 0 mm | Closed bottom under the cells; 0 leaves the holes open at both ends |
+| Height | cell length | Height of the cell holes; follows the cell type until you change it |
+| Add base | off | Closes the bottom so the cells cannot fall out when you lift the holder; BMS channels stay open |
+| Base thickness | 2 mm | Added below the cell holes, so it makes the holder taller |
 | Corner radius | 7 mm | Vertical outer edges |
 
 Cell sizes are nominal. Many real cells, especially with a sleeve or a

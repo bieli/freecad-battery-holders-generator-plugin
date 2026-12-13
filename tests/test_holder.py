@@ -10,7 +10,10 @@ from dataclasses import replace
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 import freecad  # noqa: E402
 
+# Test this folder, even if FreeCAD already loaded an installed copy at startup.
 freecad.__path__.insert(0, os.path.join(ROOT, "freecad"))
+for name in [n for n in sys.modules if n.startswith("freecad.battery_holder")]:
+    del sys.modules[name]
 
 import FreeCAD as App  # noqa: E402
 
@@ -24,7 +27,7 @@ def expected_volume(p):
     outline = x * y - (4 - math.pi) * p.corner_radius**2
     cells = p.columns * p.rows * math.pi / 4 * layout.hole_diameter(p) ** 2
     channels = len(layout.channel_centers(p)) * math.pi / 4 * p.channel_diameter**2
-    return (outline - channels) * z - cells * (z - p.floor)
+    return (outline - channels) * z - cells * p.height
 
 
 class HolderTest(unittest.TestCase):
@@ -50,10 +53,10 @@ class HolderTest(unittest.TestCase):
         for cell in layout.CELLS:
             for kind in layout.LAYOUTS:
                 for columns, rows in ((1, 1), (1, 4), (5, 1), (4, 3)):
-                    for floor in (0.0, 1.5):
+                    for base in (False, True):
                         for channels in (True, False):
                             p = Params(cell_type=cell, layout=kind, columns=columns,
-                                       rows=rows, floor=floor, channels=channels)
+                                       rows=rows, base=base, channels=channels)
                             with self.subTest(p=p):
                                 self.check(p)
 
@@ -83,7 +86,7 @@ class HolderTest(unittest.TestCase):
     def test_bad_input_is_rejected(self):
         for bad in (
             dict(columns=0), dict(rows=21), dict(wall=0), dict(clearance=-1),
-            dict(height=0), dict(floor=65), dict(corner_radius=12),
+            dict(height=0), dict(base=True, base_thickness=0), dict(corner_radius=12),
             dict(channel_diameter=0), dict(channel_diameter=12),
             dict(layout=STAGGERED, channel_diameter=5),
         ):
@@ -92,12 +95,48 @@ class HolderTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     holder.build_shape(Params(**bad))
 
+    def test_base_closes_cells_but_not_channels(self):
+        plain = self.check(Params())
+        p = Params(base=True, base_thickness=2.5)
+        shape = self.check(p)
+        self.assertAlmostEqual(plain.BoundBox.ZLength, 65)
+        self.assertAlmostEqual(shape.BoundBox.ZLength, 67.5)
+        for x, y in layout.cell_centers(p):
+            self.assertTrue(shape.isInside(App.Vector(x, y, 1.25), 1e-6, False))
+            self.assertFalse(shape.isInside(App.Vector(x, y, 2.6), 1e-6, False))
+        for x, y in layout.channel_centers(p):
+            self.assertFalse(shape.isInside(App.Vector(x, y, 1.25), 1e-6, False))
+
+    def test_file_from_first_version_is_upgraded(self):
+        # Files saved by 0.1.0 had a FloorThickness included in the height.
+        for floor in (0, 2):
+            doc = App.newDocument()
+            obj = holder.create(doc)
+            for name in ("Base", "BaseThickness"):
+                obj.removeProperty(name)
+            obj.addProperty("App::PropertyLength", "FloorThickness", "Holder")
+            obj.FloorThickness = floor
+            path = os.path.join(tempfile.mkdtemp(), "old.FCStd")
+            doc.saveAs(path)
+            App.closeDocument(doc.Name)
+            doc = App.openDocument(path)
+            obj = doc.Objects[0]
+            self.assertNotIn("FloorThickness", obj.PropertiesList)
+            p = holder.read_params(obj)
+            self.assertEqual((p.base, p.height), (floor > 0, 65 - floor))
+            obj.touch()
+            doc.recompute()
+            self.assertTrue(obj.isValid())
+            self.assertAlmostEqual(obj.Shape.BoundBox.ZLength, 65)
+            App.closeDocument(doc.Name)
+
     def test_object_updates_and_survives_save(self):
         doc = App.newDocument()
         obj = holder.create(doc)
         doc.recompute()
         self.assertTrue(obj.isValid())
-        p = Params(cell_type="21700", layout=STAGGERED, columns=2, floor=2, height=40)
+        p = Params(cell_type="21700", layout=STAGGERED, columns=2, height=40,
+                   base=True, base_thickness=3)
         holder.write_params(obj, p)
         doc.recompute()
         self.assertAlmostEqual(obj.Shape.Volume / expected_volume(p), 1, places=6)

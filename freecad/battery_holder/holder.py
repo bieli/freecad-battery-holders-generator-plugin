@@ -24,16 +24,21 @@ PROPERTIES = (
     ("WallThickness", "App::PropertyLength", "Holder", "wall",
      "Material between neighbouring cells and around the outside"),
     ("Height", "App::PropertyLength", "Holder", "height",
-     "Total height of the holder"),
-    ("FloorThickness", "App::PropertyLength", "Holder", "floor",
-     "Closed bottom under the cells; 0 leaves the holes open at both ends"),
+     "Height of the cell holes; the base is added below"),
     ("CornerRadius", "App::PropertyLength", "Holder", "corner_radius",
      "Radius of the vertical outer edges"),
+    ("Base", "App::PropertyBool", "Base", "base",
+     "Close the bottom so the cells cannot fall out"),
+    ("BaseThickness", "App::PropertyLength", "Base", "base_thickness",
+     "Thickness of the base, added below the cell holes"),
     ("BMSChannels", "App::PropertyBool", "BMS channels", "channels",
      "Add wire channels in the gaps between the cells"),
     ("ChannelDiameter", "App::PropertyLength", "BMS channels",
      "channel_diameter", "Diameter of the BMS wire channels"),
 )
+
+# These properties mean nothing while their switch is off.
+SWITCHES = {"Base": "BaseThickness", "BMSChannels": "ChannelDiameter"}
 
 ENUMS = {"CellType": list(layout.CELLS), "Layout": list(layout.LAYOUTS)}
 
@@ -70,9 +75,11 @@ def build_shape(p):
 
     # Extruding one face with all its holes is far quicker than cutting
     # cylinders out of a block one by one.
-    body = _extrude([outline] + channels + cells, p.floor, p.height - p.floor)
-    if p.floor > 0:
-        body = body.fuse(_extrude([outline] + channels, 0, p.floor)).removeSplitter()
+    base = layout.base_height(p)
+    body = _extrude([outline] + channels + cells, base, p.height)
+    if base:
+        # The wire channels stay open through the base.
+        body = body.fuse(_extrude([outline] + channels, 0, base)).removeSplitter()
     return body.Solids[0]
 
 
@@ -121,19 +128,38 @@ class BatteryHolder:
 
     def __init__(self, obj, params):
         obj.Proxy = self
+        self._add_properties(obj, params)
+
+    def _add_properties(self, obj, params):
         for name, kind, group, field, tip in PROPERTIES:
+            if name in obj.PropertiesList:
+                continue
             obj.addProperty(kind, name, group, tip)
             if name in ENUMS:
                 setattr(obj, name, ENUMS[name])
             setattr(obj, name, getattr(params, field))
+        for switch in SWITCHES:
+            self.onChanged(obj, switch)
+
+    def onDocumentRestored(self, obj):
+        """Bring holders saved by version 0.1.0 up to date."""
+        self._add_properties(obj, layout.Params())
+        if "FloorThickness" in obj.PropertiesList:
+            # The floor used to be part of the height, the base comes on top.
+            floor = obj.FloorThickness.Value
+            if floor > 0:
+                obj.Base = True
+                obj.BaseThickness = floor
+                obj.Height = obj.Height.Value - floor
+            obj.removeProperty("FloorThickness")
 
     def execute(self, obj):
         obj.Shape = build_shape(read_params(obj))
 
     def onChanged(self, obj, prop):
-        # Channel diameter means nothing without channels.
-        if prop == "BMSChannels" and "ChannelDiameter" in obj.PropertiesList:
-            obj.setEditorMode("ChannelDiameter", 0 if obj.BMSChannels else 1)
+        dependent = SWITCHES.get(prop)
+        if dependent in obj.PropertiesList:
+            obj.setEditorMode(dependent, 0 if getattr(obj, prop) else 1)
 
     def dumps(self):
         return None

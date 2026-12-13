@@ -55,7 +55,9 @@ class BatteryHolderPanel:
         self.channels.setChecked(params.channels)
         self.channel_diameter = _length_input(params.channel_diameter)
         self.height = _length_input(params.height)
-        self.floor = _length_input(params.floor)
+        self.base = QtWidgets.QCheckBox()
+        self.base.setChecked(params.base)
+        self.base_thickness = _length_input(params.base_thickness)
         self.corner_radius = _length_input(params.corner_radius)
 
         self.cell_type.setCurrentIndex(self.cell_type.findData(params.cell_type))
@@ -77,11 +79,14 @@ class BatteryHolderPanel:
             ("BMS channel diameter", self.channel_diameter,
              "Diameter of the BMS wire channels."),
             ("Height", self.height,
-             "Total height of the holder. Follows the cell length until you "
+             "Height of the cell holes. Follows the cell length until you "
              "change it."),
-            ("Floor thickness", self.floor,
-             "Closed bottom under the cells.\n"
-             "0 leaves the holes open at both ends."),
+            ("Add base", self.base,
+             "Close the bottom so the cells cannot fall out when you lift "
+             "the holder."),
+            ("Base thickness", self.base_thickness,
+             "Thickness of the base, added below the cell holes.\n"
+             "2 to 3 mm suits most holders."),
             ("Corner radius", self.corner_radius,
              "Radius of the vertical outer edges."),
         ):
@@ -100,10 +105,11 @@ class BatteryHolderPanel:
         self.cell_type.currentIndexChanged.connect(self._cell_type_changed)
         self.layout.currentIndexChanged.connect(self._refresh)
         self.channels.toggled.connect(self._refresh)
+        self.base.toggled.connect(self._refresh)
         for spin in (self.columns, self.rows):
             spin.valueChanged.connect(self._refresh)
         for field in (self.wall, self.clearance, self.channel_diameter,
-                      self.height, self.floor, self.corner_radius):
+                      self.height, self.base_thickness, self.corner_radius):
             field.valueChanged.connect(self._refresh)
         self._refresh()
 
@@ -118,7 +124,8 @@ class BatteryHolderPanel:
             channels=self.channels.isChecked(),
             channel_diameter=_length(self.channel_diameter),
             height=_length(self.height),
-            floor=_length(self.floor),
+            base=self.base.isChecked(),
+            base_thickness=_length(self.base_thickness),
             corner_radius=_length(self.corner_radius),
         )
 
@@ -133,6 +140,7 @@ class BatteryHolderPanel:
     def _refresh(self, *_):
         params = self.params()
         self.channel_diameter.setEnabled(params.channels)
+        self.base_thickness.setEnabled(params.base)
         errors = layout.problems(params)
         if errors:
             self.summary.setText("\n".join(errors))

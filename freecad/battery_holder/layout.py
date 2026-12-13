@@ -32,7 +32,8 @@ class Params:
     channels: bool = True
     channel_diameter: float = 4.0
     height: float = CELLS["18650"]["length"]
-    floor: float = 0.0  # 0 = cell holes go right through
+    base: bool = False  # closed bottom, added below the cell holes
+    base_thickness: float = 2.0
     corner_radius: float = 7.0
 
 
@@ -59,8 +60,12 @@ def size(p):
     return (
         (p.columns + shift) * pitch(p) + p.wall,
         (p.rows - 1) * row_pitch(p) + pitch(p) + p.wall,
-        p.height,
+        p.height + base_height(p),
     )
+
+
+def base_height(p):
+    return p.base_thickness if p.base else 0.0
 
 
 def cell_centers(p):
@@ -127,10 +132,8 @@ def problems(p):
         found.append("Cell clearance cannot be negative.")
     if p.height <= 0:
         found.append("Height must be greater than zero.")
-    if p.floor < 0:
-        found.append("Floor thickness cannot be negative.")
-    elif p.floor >= p.height > 0:
-        found.append("Floor thickness must be smaller than the height.")
+    if p.base and p.base_thickness < MIN_WALL:
+        found.append(f"Base thickness must be at least {MIN_WALL:.2f} mm.")
     if p.corner_radius < 0:
         found.append("Corner radius cannot be negative.")
     elif not found and p.corner_radius > max_corner_radius(p):

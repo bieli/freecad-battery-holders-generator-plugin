@@ -2,7 +2,7 @@
 <package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
   <name>Battery Holder Generator</name>
   <description>Battery holder generator for Li-ion cells (18650, 21700)</description>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <date>2026-12-13</date>
   <icon>freecad/battery_holder/resources/BatteryHolder.svg</icon>
   <content>
