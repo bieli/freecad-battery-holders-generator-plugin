@@ -89,6 +89,10 @@ fits on your printer.
 
 Close FreeCAD and delete the plugin folder from `Mod`.
 
+## Licence
+
+Free to use, change and share under the [MIT licence](LICENSE).
+
 ---
 
 ## For developers
